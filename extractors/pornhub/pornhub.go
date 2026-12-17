@@ -136,7 +136,7 @@ func (e *extractor) Extract(url string, option extractors.Options) ([]*extractor
 		return nil, errors.New("can not found media")
 	}
 
-	resApi, err := request.Get(mp4MediaDefinition.VideoURL, mp4MediaDefinition.VideoURL, map[string]string{
+	resApi, err := request.Get(mp4MediaDefinition.VideoURL, url, map[string]string{
 		"Cookie": strings.Join(cookiesArr, "; "),
 	})
 	if err != nil {
@@ -152,7 +152,7 @@ func (e *extractor) Extract(url string, option extractors.Options) ([]*extractor
 	streams := make(map[string]*extractors.Stream, len(pornhubs))
 
 	for _, data := range pornhubs {
-		size, err := request.Size(data.VideoURL, data.VideoURL)
+		size, err := request.Size(data.VideoURL, url)
 		if err != nil {
 			return nil, errors.WithStack(err)
 		}
