@@ -39,6 +39,15 @@ func TestDownload(t *testing.T) {
 				Quality: "超清;(720P)",
 			},
 		},
+		{
+			name: "mobile platform fallback test",
+			args: test.Args{
+				URL:     "https://v.qq.com/x/page/h3257v4jr47.html",
+				Title:   "《局面》专访鸿茅药酒事件当事人谭秦东（上）",
+				Size:    116303226,
+				Quality: "准高清;(720P)",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -52,14 +52,25 @@ type qqKeyInfo struct {
 	Key string `json:"key"`
 }
 
-const qqPlayerVersion string = "3.2.19.333"
+const (
+	qqPlayerVersion     string = "3.2.19.333"
+	qqPlatform          string = "11"
+	qqFallbackPlatform  string = "10201"
+	qqFallbackUserAgent string = "python-requests/2.31.0"
+)
 
-func getVinfo(vid, defn, refer string) (qqVideoInfo, error) {
+func fetchVinfo(vid, defn, refer, platform string) (qqVideoInfo, error) {
+	headers := map[string]string{}
+	if platform == qqFallbackPlatform {
+		// The mobile API rejects the browser User-Agent used by the legacy API
+		// for some videos, so use a client User-Agent for the fallback request.
+		headers["User-Agent"] = qqFallbackUserAgent
+	}
 	html, err := request.Get(
 		fmt.Sprintf(
-			"http://vv.video.qq.com/getinfo?otype=json&platform=11&defnpayver=1&appver=%s&defn=%s&vid=%s",
-			qqPlayerVersion, defn, vid,
-		), refer, nil,
+			"http://vv.video.qq.com/getinfo?otype=json&platform=%s&defnpayver=1&appver=%s&defn=%s&vid=%s",
+			platform, qqPlayerVersion, defn, vid,
+		), refer, headers,
 	)
 	if err != nil {
 		return qqVideoInfo{}, err
@@ -76,6 +87,36 @@ func getVinfo(vid, defn, refer string) (qqVideoInfo, error) {
 	return data, nil
 }
 
+func (data qqVideoInfo) available() bool {
+	return data.Msg == "" && len(data.Vl.Vi) > 0 && len(data.Fl.Fi) > 0
+}
+
+func getVinfo(vid, defn, refer string) (qqVideoInfo, error) {
+	data, err := fetchVinfo(vid, defn, refer, qqPlatform)
+	if err != nil {
+		return qqVideoInfo{}, err
+	}
+	if data.available() {
+		return data, nil
+	}
+
+	fallback, fallbackErr := fetchVinfo(vid, defn, refer, qqFallbackPlatform)
+	if fallbackErr == nil && fallback.available() {
+		return fallback, nil
+	}
+	if fallbackErr != nil {
+		if data.Msg == "" {
+			return qqVideoInfo{}, fallbackErr
+		}
+	} else if fallback.Msg != "" {
+		return qqVideoInfo{}, errors.WithStack(errors.New(fallback.Msg))
+	}
+	if data.Msg != "" {
+		return qqVideoInfo{}, errors.WithStack(errors.New(data.Msg))
+	}
+	return qqVideoInfo{}, errors.WithStack(extractors.ErrURLParseFailed)
+}
+
 func genStreams(vid, cdn string, data qqVideoInfo) (map[string]*extractors.Stream, error) {
 	streams := make(map[string]*extractors.Stream)
 	var vkey string
@@ -86,13 +127,15 @@ func genStreams(vid, cdn string, data qqVideoInfo) (map[string]*extractors.Strea
 		var fmtIDPrefix string
 		var fns []string
 		if slices.Contains([]string{"shd", "fhd"}, fi.Name) {
-			fmtIDPrefix = "p"
-			fmtIDName := fmt.Sprintf("%s%d", fmtIDPrefix, fi.ID%10000)
-			fns = []string{strings.Split(data.Vl.Vi[0].Fn, ".")[0], fmtIDName, "mp4"}
-			if len(fns) > 3 {
-				// delete ID part
-				// e0765r4mwcr.2.mp4 -> e0765r4mwcr.mp4
-				fns = append(fns[:1], fns[2:]...)
+			fnParts := strings.Split(data.Vl.Vi[0].Fn, ".")
+			if len(fnParts) >= 2 && utils.MatchOneOf(fnParts[1], `^p(\d{3})$`) != nil {
+				fmtIDPrefix = "p"
+				fmtIDName := fmt.Sprintf("%s%d", fmtIDPrefix, fi.ID%10000)
+				fns = []string{fnParts[0], fmtIDName, "mp4"}
+			} else {
+				// Some mobile API responses already contain the final filename,
+				// for example "video.f632.mp4", so use it as-is.
+				fns = fnParts
 			}
 			clips = data.Vl.Vi[0].Cl.Fc
 			if clips == 0 {
@@ -209,10 +252,6 @@ func (e *extractor) Extract(url string, option extractors.Options) ([]*extractor
 		return nil, errors.WithStack(err)
 	}
 
-	// API request error
-	if data.Msg != "" {
-		return nil, errors.New(data.Msg)
-	}
 	cdn := data.Vl.Vi[0].Ul.UI[0].URL
 	streams, err := genStreams(vid, cdn, data)
 	if err != nil {
