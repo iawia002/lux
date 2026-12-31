@@ -7,6 +7,20 @@ import (
 	"github.com/iawia002/lux/test"
 )
 
+func TestModernCKey(t *testing.T) {
+	got := modernCKey(
+		"h3257v4jr47",
+		"https://v.qq.com/x/page/h3257v4jr47.html",
+		"0123456789abcdef",
+		qqModernUserAgent,
+		1760000000,
+	)
+	want := "7C93061AC18C3D6C8D67F7DFA58CA75A910CE54CA6BA0B01841334708E5C0D37EE75C8FA46CD3809E42941BDC73D6BADB306E57B622FAC2A2995D2D64E990E6DDCA82541D56FC808E706F3EEDCED20A6F731D8C35D677EE13635D32FD27073193C85B8FCAE7DA8128D54F94A953E5A5F70656D0F0E5AEFAFBB58332438EC6B513B26D61BC8B92B3137A8B3126F3652B630C38BA375EF6A39A7B1D92E8FDFB109FA19958172BAE8C85CE893CB9208AE7BBCD1CE7AECD1C7A01276C27562BA61B9735BEA06D47FDE8737F6CC840C7699E2"
+	if got != want {
+		t.Fatalf("modernCKey() = %s, want %s", got, want)
+	}
+}
+
 func TestDownload(t *testing.T) {
 	tests := []struct {
 		name string
@@ -40,7 +54,7 @@ func TestDownload(t *testing.T) {
 			},
 		},
 		{
-			name: "mobile platform fallback test",
+			name: "signed API fallback test",
 			args: test.Args{
 				URL:     "https://v.qq.com/x/page/h3257v4jr47.html",
 				Title:   "《局面》专访鸿茅药酒事件当事人谭秦东（上）",
